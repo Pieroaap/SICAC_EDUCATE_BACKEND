@@ -347,7 +347,8 @@ export async function publishAcademicAct(
     }).from(cursosProgramados)
       .leftJoin(actasAcademicas, eq(actasAcademicas.cursoProgramadoId, cursosProgramados.id))
       .where(eq(cursosProgramados.id, courseId))
-      .for('update')
+      // PostgreSQL no permite bloquear el lado opcional de un LEFT JOIN: se bloquea solo el curso.
+      .for('update', { of: cursosProgramados })
       .limit(1);
     if (!context) throw notFound('Curso programado no encontrado');
     if (context.actState === 'publicada') throw conflict('El acta ya fue publicada');
