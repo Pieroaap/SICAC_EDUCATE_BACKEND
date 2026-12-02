@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { authorize } from '../../infrastructure/http/authorize.js';
 import {
   getAttendanceBook,
+  getAttendanceSummary,
   listAttendanceCourses,
   listReactivationRequests,
   registerAttendance,
@@ -58,6 +59,18 @@ export async function registerAttendanceRoutes(app: FastifyInstance): Promise<vo
     const params = z.object({ id }).parse(request.params);
     const query = z.object({ fecha: z.string().date() }).parse(request.query);
     return getAttendanceBook(app.db, params.id, query.fecha, request.auth!);
+  });
+
+  app.get('/cursos-programados/:id/asistencia-resumen', {
+    ...guarded,
+    schema: schema('Consultar resumen de asistencia del periodo', {
+      description: 'Devuelve las fechas de clase según el horario del curso (más las fechas con registros), '
+        + 'las marcas de cada alumno por fecha y su acumulado de riesgo.',
+      params: paramsSchema,
+    }),
+  }, async (request) => {
+    const params = z.object({ id }).parse(request.params);
+    return getAttendanceSummary(app.db, params.id, request.auth!);
   });
 
   app.put('/cursos-programados/:id/asistencias', {

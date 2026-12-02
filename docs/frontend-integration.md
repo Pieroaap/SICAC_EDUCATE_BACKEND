@@ -209,6 +209,11 @@ publicación bloquea definitivamente componentes y notas.
 - `GET /asistencia/cursos` lista cursos según el actor.
 - `GET /cursos-programados/:id/libro-asistencia?fecha=YYYY-MM-DD` devuelve
   alumnos, asistencia diaria, conteos, riesgo y retiro.
+- `GET /cursos-programados/:id/asistencia-resumen` devuelve el periodo completo:
+  `weekdays` del horario, `dates` (`fecha`, `programada`, `registros`) con los
+  días de clase según `horarios_curso_programado` más cualquier fecha con
+  registros, y `students` con `marks` (`{ [fecha]: estado }`) y `summary` de
+  riesgo. Solo lectura; mismos permisos que el libro diario.
 - `PUT /cursos-programados/:id/asistencias` guarda por lote mediante `entries`
   con `enrollmentId` y `state`.
 - `POST /retiros-asistencia/:id/solicitudes-reactivacion` permite al profesor
