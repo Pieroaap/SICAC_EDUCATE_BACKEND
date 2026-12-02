@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { getSupabaseAdminClient } from '../../../infrastructure/supabase/client.js';
 import { loginWithDocument, refreshAccessToken } from './service.js';
 
 const loginSchema = z.object({
@@ -23,7 +24,10 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     },
   }, async (request) => {
     const body = loginSchema.parse(request.body);
-    return loginWithDocument(app.db, app.supabase, body.dni, body.password);
+    return loginWithDocument(app.db, app.supabase, body.dni, body.password, async (authUserId) => {
+      const { data } = await getSupabaseAdminClient().auth.admin.getUserById(authUserId);
+      return data.user?.email ?? null;
+    });
   });
 
   app.post('/auth/refresh', {

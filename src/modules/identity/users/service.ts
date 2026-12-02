@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, like } from 'drizzle-orm';
 import type { Database } from '../../../infrastructure/database/client.js';
 import type { SupabaseClient } from '../../../infrastructure/supabase/client.js';
 import { personas, personasRoles, roles, usuariosAuth } from '../../../db/schema/index.js';
@@ -38,6 +38,26 @@ function buildUsername(
   const surname = normalizeUsernamePart(input.apellidoPaterno).slice(0, 2).padEnd(2, 'x');
   const documentSuffix = normalizeUsernamePart(input.numeroDocumento).slice(-2).padStart(2, '0');
   return `${firstName}${surname}${documentSuffix}`;
+}
+
+/** El usuario base (p. ej. «maga12») puede repetirse entre personas: se agrega un número hasta que sea único. */
+export function pickAvailableUsername(base: string, taken: Iterable<string>): string {
+  const used = new Set(taken);
+  if (!used.has(base)) return base;
+  for (let suffix = 2; ; suffix += 1) {
+    const candidate = `${base}${suffix}`;
+    if (!used.has(candidate)) return candidate;
+  }
+}
+
+async function buildUniqueUsername(
+  db: Pick<Database, 'select'>,
+  input: Pick<CreateUserInput, 'nombres' | 'apellidoPaterno' | 'numeroDocumento'>,
+): Promise<string> {
+  const base = buildUsername(input);
+  const rows = await db.select({ username: usuariosAuth.username }).from(usuariosAuth)
+    .where(like(usuariosAuth.username, `${base}%`));
+  return pickAvailableUsername(base, rows.map((row) => row.username));
 }
 
 type ProvisionAccessInput = {
@@ -118,7 +138,7 @@ export async function provisionAccessForPerson(
     return await db.transaction(async (tx) => {
       const [account] = await tx.insert(usuariosAuth).values({
         personaId: person.id,
-        username: buildUsername({
+        username: await buildUniqueUsername(tx, {
           numeroDocumento: person.numeroDocumento,
           nombres: person.nombres,
           apellidoPaterno: person.apellidoPaterno,
@@ -198,7 +218,7 @@ export async function createSystemUser(
 
       const [account] = await tx.insert(usuariosAuth).values({
         personaId: person.id,
-        username: buildUsername(input),
+        username: await buildUniqueUsername(tx, input),
         authProviderUserId: authData.user.id,
         debeCambiarClave: true,
         createdBy: input.actorId,

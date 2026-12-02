@@ -2,9 +2,59 @@ import { describe, expect, it } from 'vitest';
 import { AppError } from '../src/shared/errors.js';
 import { personasRoles, usuariosAuth } from '../src/db/schema/identity.js';
 import {
+  pickAvailableUsername,
   provisionAccessForPerson,
   resolveProvisionAccessRoles,
 } from '../src/modules/identity/users/service.js';
+import { loginWithDocument } from '../src/modules/identity/auth/service.js';
+
+describe('usuario único al dar acceso', () => {
+  it('usa el usuario base si está libre y agrega un número si ya existe', () => {
+    expect(pickAvailableUsername('maga12', [])).toBe('maga12');
+    expect(pickAvailableUsername('maga12', ['maga12'])).toBe('maga122');
+    expect(pickAvailableUsername('maga12', ['maga12', 'maga122', 'maga123'])).toBe('maga124');
+  });
+});
+
+describe('inicio de sesión cuando cambió el correo', () => {
+  const account = {
+    email: 'nuevo@correo.pe', documentType: 'dni', documentNumber: '72000030', estado: 'activo',
+    mustChangePassword: false, authUserId: 'auth-1',
+  };
+  const db = {
+    select: () => {
+      const query = { from: () => query, innerJoin: () => query, where: () => query, limit: async () => [account] };
+      return query;
+    },
+  };
+  const session = { access_token: 'a', refresh_token: 'r', expires_at: 1 };
+
+  it('reintenta con el correo guardado en la cuenta y entra', async () => {
+    const intentos: string[] = [];
+    const supabase = {
+      auth: {
+        signInWithPassword: async ({ email }: { email: string }) => {
+          intentos.push(email);
+          return email === 'dni.72000030@auth.sicac.local'
+            ? { data: { session, user: { email } }, error: null }
+            : { data: { session: null, user: null }, error: new Error('Invalid login credentials') };
+        },
+      },
+    };
+    const result = await loginWithDocument(db as never, supabase as never, '72000030', 'secreta1',
+      async () => 'dni.72000030@auth.sicac.local');
+    expect(intentos).toEqual(['nuevo@correo.pe', 'dni.72000030@auth.sicac.local']);
+    expect(result.accessToken).toBe('a');
+  });
+
+  it('sigue rechazando una contraseña incorrecta', async () => {
+    const supabase = {
+      auth: { signInWithPassword: async () => ({ data: { session: null, user: null }, error: new Error('Invalid') }) },
+    };
+    await expect(loginWithDocument(db as never, supabase as never, '72000030', 'mala123',
+      async () => 'dni.72000030@auth.sicac.local')).rejects.toMatchObject({ statusCode: 401 });
+  });
+});
 
 function expectDomainError(action: () => void, statusCode: number) {
   expect(action).toThrow(AppError);

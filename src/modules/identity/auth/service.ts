@@ -9,6 +9,8 @@ export async function loginWithDocument(
   supabase: SupabaseClient,
   numeroDocumento: string,
   password: string,
+  /** Correo real de la cuenta en Supabase; cubre a quien se le cambió el correo después de darle acceso. */
+  findAuthEmail?: (authUserId: string) => Promise<string | null>,
 ) {
   const [account] = await db
     .select({
@@ -17,6 +19,7 @@ export async function loginWithDocument(
       documentNumber: personas.numeroDocumento,
       estado: usuariosAuth.estadoAcceso,
       mustChangePassword: usuariosAuth.debeCambiarClave,
+      authUserId: usuariosAuth.authProviderUserId,
     })
     .from(personas)
     .innerJoin(usuariosAuth, eq(usuariosAuth.personaId, personas.id))
@@ -34,10 +37,13 @@ export async function loginWithDocument(
   const authEmail = account.email
     ?? `${account.documentType}.${normalizedDocument}@auth.sicac.local`;
 
-  const { data, error } = await supabase.auth.signInWithPassword({
-    email: authEmail,
-    password,
-  });
+  let { data, error } = await supabase.auth.signInWithPassword({ email: authEmail, password });
+  if ((error || !data.session) && account.authUserId && findAuthEmail) {
+    const storedEmail = await findAuthEmail(account.authUserId).catch(() => null);
+    if (storedEmail && storedEmail.toLowerCase() !== authEmail.toLowerCase()) {
+      ({ data, error } = await supabase.auth.signInWithPassword({ email: storedEmail, password }));
+    }
+  }
   if (error || !data.session) throw unauthorized('Credenciales inválidas');
 
   return {
