@@ -1,3 +1,4 @@
+import { normalizeBenefitPercentage } from '../../students/benefit.js';
 import {
   and,
   asc,
@@ -72,6 +73,7 @@ export async function createPersonWithoutAccess(
       periodoIngreso: string;
       beneficio: NonNullable<typeof perfilesAlumno.$inferInsert.beneficio>;
       tipoBeneficio: NonNullable<typeof perfilesAlumno.$inferInsert.tipoBeneficio>;
+      porcentajeBeneficio?: number | null | undefined;
       condicionMedica?: string | null | undefined;
     } | undefined;
     tutor?: ((typeof personas.$inferInsert) & {
@@ -83,6 +85,7 @@ export async function createPersonWithoutAccess(
   const normalizedStudentProfile = input.alumnoPerfil
     ? {
       ...input.alumnoPerfil,
+      porcentajeBeneficio: normalizeBenefitPercentage(input.alumnoPerfil.beneficio, input.alumnoPerfil.porcentajeBeneficio),
       ...normalizeHistoricalAdmission(input.alumnoPerfil),
       condicionMedica: input.alumnoPerfil.condicionMedica?.trim() || null,
     }
@@ -276,6 +279,7 @@ type StudentRoleInput = {
   estado: NonNullable<typeof perfilesAlumno.$inferInsert.estado>;
   beneficio: NonNullable<typeof perfilesAlumno.$inferInsert.beneficio>;
   tipoBeneficio: NonNullable<typeof perfilesAlumno.$inferInsert.tipoBeneficio>;
+  porcentajeBeneficio?: number | null | undefined;
 };
 
 type RoleTransaction = Pick<Database, 'execute' | 'insert' | 'select' | 'update'>;
@@ -331,6 +335,7 @@ async function ensureStudentRoleData(
     ...historicalAdmission,
     beneficio: student.beneficio,
     tipoBeneficio: student.tipoBeneficio,
+    porcentajeBeneficio: normalizeBenefitPercentage(student.beneficio, student.porcentajeBeneficio),
     createdBy: actorId,
   }).onConflictDoUpdate({
     target: perfilesAlumno.personaId,
@@ -374,6 +379,7 @@ export function studentProfileReactivationUpdate(student: StudentRoleInput, acto
     estado: student.estado,
     beneficio: student.beneficio,
     tipoBeneficio: student.tipoBeneficio,
+    porcentajeBeneficio: normalizeBenefitPercentage(student.beneficio, student.porcentajeBeneficio),
     updatedAt: new Date(),
     updatedBy: actorId,
   };
@@ -640,6 +646,7 @@ export async function getPersonDetail(db: Database, personId: string) {
       periodoIngreso: perfilesAlumno.periodoIngreso,
       beneficio: perfilesAlumno.beneficio,
       tipoBeneficio: perfilesAlumno.tipoBeneficio,
+      porcentajeBeneficio: perfilesAlumno.porcentajeBeneficio,
       condicionMedica: perfilesAlumno.condicionMedica,
     }).from(perfilesAlumno)
       .where(eq(perfilesAlumno.personaId, personId))

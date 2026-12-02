@@ -1,5 +1,11 @@
 # Contrato de integración con el frontend
 
+## Porcentaje del beneficio existente (2026-10-06)
+
+`POST /personas` (`alumnoPerfil`), asignación/cambio de rol Alumno y `PATCH /alumnos/:personaId` admiten `porcentajeBeneficio`: número entre 0 y 100, con hasta dos decimales, nullable y opcional para compatibilidad. La ficha y `GET /alumnos` devuelven el campo. `beneficio` conserva sus modalidades; `tipoBeneficio` conserva su clasificación histórica y no se convierte automáticamente en porcentaje.
+
+Alta y edición muestran porcentaje en lugar del selector de clasificación. Sin beneficio (`normal`) limpia el porcentaje; al cambiar modalidad sin enviar porcentaje no se reutiliza el porcentaje anterior. Los registros históricos sin porcentaje permanecen en null; pueden editar sus otros datos. No se agregan decisiones por ciclo ni movimientos en Finanzas. Migración aditiva `0024_student-benefit-percentage` aplicada a la base configurada.
+
 ## Planificación parcial de evaluaciones y DNI en Excel (2026-10-02)
 
 Guardar componentes permite un total menor o igual a 100%, con al menos una evaluación de peso positivo. Publicar/cerrar el acta sigue exigiendo exactamente 100%, todas las notas y alumnos activos. El formulario muestra únicamente «Fecha de la evaluación» (`fechaProgramada`, opcional). `fechaLimite` se conserva opcional en la API por compatibilidad; el formulario no la solicita ni la envía.

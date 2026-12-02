@@ -1,3 +1,4 @@
+import { normalizeBenefitPercentage } from './benefit.js';
 import {
   and,
   asc,
@@ -307,6 +308,7 @@ export function toStudentListItem(
     periodoIngreso: profile.periodoIngreso,
     beneficio: profile.beneficio,
     tipoBeneficio: profile.tipoBeneficio,
+    porcentajeBeneficio: profile.porcentajeBeneficio,
     tieneAcceso: Boolean(hasAccess),
     carrera: current?.careerName ?? null,
     plan: current?.planName ?? null,
@@ -317,6 +319,7 @@ type UpdateStudentProfileInput = {
   estado?: StudentState | undefined;
   beneficio?: Benefit | undefined;
   tipoBeneficio?: BenefitType | undefined;
+  porcentajeBeneficio?: number | null | undefined;
   anioIngreso?: number | undefined;
   periodoIngreso?: string | undefined;
   condicionMedica?: string | null | undefined;
@@ -331,6 +334,7 @@ export async function updateStudentProfile(
   const [current] = await db.select({
     anioIngreso: perfilesAlumno.anioIngreso,
     periodoIngreso: perfilesAlumno.periodoIngreso,
+    beneficio: perfilesAlumno.beneficio,
   }).from(perfilesAlumno).where(eq(perfilesAlumno.personaId, personaId)).limit(1);
   if (!current) throw notFound('Perfil de alumno no encontrado');
   const normalizedPeriod = data.periodoIngreso
@@ -343,6 +347,9 @@ export async function updateStudentProfile(
   }
   const [updated] = await db.update(perfilesAlumno).set({
     ...data,
+    porcentajeBeneficio: normalizeBenefitPercentage(data.beneficio ?? current.beneficio,
+      data.porcentajeBeneficio === undefined && data.beneficio !== undefined && data.beneficio !== current.beneficio
+        ? null : data.porcentajeBeneficio),
     periodoIngreso: normalizedPeriod ?? data.periodoIngreso,
     condicionMedica: data.condicionMedica === undefined
       ? undefined
