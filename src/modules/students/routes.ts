@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { benefitPercentageSchema } from './benefit.js';
 import { authorize } from '../../infrastructure/http/authorize.js';
 import { importStudents, listStudents, updateStudentProfile } from './service.js';
 
@@ -62,6 +63,7 @@ export async function registerStudentRoutes(app: FastifyInstance): Promise<void>
                     enum: ['regular', 'media_beca', 'tercio_beca', 'especial', 'beca_completa'],
                   },
                   tieneAcceso: { type: 'boolean' },
+                  porcentajeBeneficio: { type: ['number', 'null'], minimum: 0, maximum: 100 },
                   carrera: { type: ['string', 'null'] },
                   plan: { type: ['string', 'null'] },
                 },
@@ -120,6 +122,7 @@ export async function registerStudentRoutes(app: FastifyInstance): Promise<void>
             enum: ['regular', 'media_beca', 'tercio_beca', 'especial', 'beca_completa'],
           },
           condicionMedica: { type: ['string', 'null'], maxLength: 1000 },
+          porcentajeBeneficio: { type: ['number', 'null'], minimum: 0, maximum: 100, multipleOf: 0.01 },
         },
       },
     },
@@ -130,6 +133,7 @@ export async function registerStudentRoutes(app: FastifyInstance): Promise<void>
       beneficio: z.enum(['becado', 'credito', 'becado_credito', 'normal']).optional(),
       tipoBeneficio: z.enum(['regular', 'media_beca', 'tercio_beca', 'especial', 'beca_completa']).optional(),
       condicionMedica: z.string().trim().max(1000).nullable().optional(),
+      porcentajeBeneficio: benefitPercentageSchema,
     }).refine((value) => Object.keys(value).length > 0, 'Debe indicar al menos un campo').parse(request.body);
     return updateStudentProfile(app.db, params.personaId, body, request.auth!.personaId);
   });

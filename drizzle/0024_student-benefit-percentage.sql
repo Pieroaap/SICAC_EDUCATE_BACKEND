@@ -1,0 +1,2 @@
+ALTER TABLE "perfiles_alumno" ADD COLUMN "porcentaje_beneficio" numeric(5, 2);--> statement-breakpoint
+ALTER TABLE "perfiles_alumno" ADD CONSTRAINT "perfiles_alumno_porcentaje_beneficio_ck" CHECK ("perfiles_alumno"."porcentaje_beneficio" between 0 and 100);

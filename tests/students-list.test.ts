@@ -27,6 +27,7 @@ describe('listado consolidado de alumnos', () => {
       periodoIngreso: '2026-I',
       beneficio: 'normal',
       tipoBeneficio: 'regular',
+      porcentajeBeneficio: null,
       condicionMedica: null,
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
       updatedAt: new Date('2026-01-01T00:00:00.000Z'),

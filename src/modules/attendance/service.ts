@@ -6,6 +6,7 @@ import {
   carreras,
   cursos,
   cursosProgramados,
+  horariosCursoProgramado,
   matriculaCursosProgramados,
   matriculasCarrera,
   periodosAcademicos,
@@ -22,6 +23,8 @@ import { calculateAttendanceRisk } from './constants.js';
 
 type AttendanceAuth = Pick<AuthContext, 'personaId' | 'roles'>;
 type AttendanceState = 'presente' | 'tardanza' | 'falta' | 'justificada';
+type Weekday = 'lunes' | 'martes' | 'miercoles' | 'jueves' | 'viernes' | 'sabado' | 'domingo';
+const WEEKDAYS: Weekday[] = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
 const MANAGERS = new Set(['ADMINISTRADOR_SISTEMA', 'DIRECTOR_ACADEMICO', 'GESTOR_ACADEMICO']);
 
 const isManager = (auth: AttendanceAuth) => auth.roles.some((role) => MANAGERS.has(role));
@@ -109,16 +112,8 @@ export async function listAttendanceCourses(
   return { data, pagination: { page: input.page, pageSize: input.pageSize, total, totalPages: Math.ceil(total / input.pageSize) } };
 }
 
-export async function getAttendanceBook(
-  db: Database,
-  courseId: string,
-  date: string,
-  auth: AttendanceAuth,
-) {
-  const course = await getCourseContext(db, courseId, auth);
-  if (course.periodState !== 'activo') throw conflict('El periodo académico no está activo');
-  if (date < course.startDate || date > course.endDate) throw badRequest('La fecha debe estar dentro del periodo académico');
-  const students = await db.select({
+function listBookStudents(db: Database, courseId: string) {
+  return db.select({
     enrollmentId: matriculaCursosProgramados.id,
     enrollmentState: matriculaCursosProgramados.estado,
     personId: personas.id,
@@ -138,6 +133,18 @@ export async function getAttendanceBook(
       eq(matriculaCursosProgramados.cursoProgramadoId, courseId),
       or(eq(matriculaCursosProgramados.estado, 'activo'), eq(retirosAsistencia.estado, 'vigente')),
     )).orderBy(asc(personas.apellidoPaterno), asc(personas.nombres));
+}
+
+export async function getAttendanceBook(
+  db: Database,
+  courseId: string,
+  date: string,
+  auth: AttendanceAuth,
+) {
+  const course = await getCourseContext(db, courseId, auth);
+  if (course.periodState !== 'activo') throw conflict('El periodo académico no está activo');
+  if (date < course.startDate || date > course.endDate) throw badRequest('La fecha debe estar dentro del periodo académico');
+  const students = await listBookStudents(db, courseId);
   const ids = students.map((item) => item.enrollmentId);
   const [daily, aggregates, pending] = ids.length ? await Promise.all([
     db.select().from(asistencias).where(and(
@@ -184,6 +191,73 @@ export async function getAttendanceBook(
       };
     }),
   };
+}
+
+export function listClassDates(startDate: string, endDate: string, weekdays: readonly string[]) {
+  const days = new Set(weekdays);
+  if (days.size === 0) return [];
+  const dates: string[] = [];
+  const cursor = new Date(`${startDate}T00:00:00Z`);
+  const last = new Date(`${endDate}T00:00:00Z`);
+  while (cursor <= last) {
+    if (days.has(WEEKDAYS[cursor.getUTCDay()]!)) dates.push(cursor.toISOString().slice(0, 10));
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+  return dates;
+}
+
+export function buildAttendanceSummary<T extends { enrollmentId: string; withdrawalId: string | null }>(
+  students: T[],
+  records: Array<{ enrollmentId: string; fecha: string; estado: AttendanceState }>,
+  classDates: string[],
+) {
+  const marksByEnrollment = new Map<string, Record<string, AttendanceState>>();
+  const recordedByDate = new Map<string, number>();
+  for (const record of records) {
+    const marks = marksByEnrollment.get(record.enrollmentId) ?? {};
+    marks[record.fecha] = record.estado;
+    marksByEnrollment.set(record.enrollmentId, marks);
+    recordedByDate.set(record.fecha, (recordedByDate.get(record.fecha) ?? 0) + 1);
+  }
+  const scheduled = new Set(classDates);
+  const dates = [...new Set([...classDates, ...recordedByDate.keys()])].sort().map((fecha) => ({
+    fecha,
+    programada: scheduled.has(fecha),
+    registros: recordedByDate.get(fecha) ?? 0,
+  }));
+  return {
+    dates,
+    students: students.map((student) => {
+      const marks = marksByEnrollment.get(student.enrollmentId) ?? {};
+      const states = Object.values(marks);
+      const risk = calculateAttendanceRisk(
+        states.filter((state) => state === 'falta').length,
+        states.filter((state) => state === 'tardanza').length,
+      );
+      return { ...student, marks, summary: risk };
+    }),
+  };
+}
+
+export async function getAttendanceSummary(db: Database, courseId: string, auth: AttendanceAuth) {
+  const course = await getCourseContext(db, courseId, auth);
+  const [schedule, students] = await Promise.all([
+    db.select({ dia: horariosCursoProgramado.dia }).from(horariosCursoProgramado)
+      .where(eq(horariosCursoProgramado.cursoProgramadoId, courseId)),
+    listBookStudents(db, courseId),
+  ]);
+  const ids = students.map((item) => item.enrollmentId);
+  const records = ids.length ? await db.select({
+    enrollmentId: asistencias.matriculaCursoProgramadoId,
+    fecha: asistencias.fecha,
+    estado: asistencias.estadoAsistencia,
+  }).from(asistencias).where(and(
+    eq(asistencias.cursoProgramadoId, courseId),
+    inArray(asistencias.matriculaCursoProgramadoId, ids),
+  )) : [];
+  const weekdays = [...new Set(schedule.map((item) => item.dia))];
+  const classDates = listClassDates(course.startDate, course.endDate, weekdays);
+  return { course, weekdays, ...buildAttendanceSummary(students, records, classDates) };
 }
 
 export async function saveAttendanceBatch(

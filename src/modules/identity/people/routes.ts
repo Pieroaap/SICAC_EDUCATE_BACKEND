@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { benefitPercentageSchema } from '../../students/benefit.js';
 import { authorize } from '../../../infrastructure/http/authorize.js';
 import { assertTeacherRoleStatusChangeAuthorized } from './role-lifecycle.js';
 import {
@@ -30,6 +31,7 @@ export async function registerPeopleRoutes(app: FastifyInstance): Promise<void> 
     estado: z.enum(['activo', 'inactivo']).optional(),
   });
 const studentProfileBody = z.object({
+    porcentajeBeneficio: benefitPercentageSchema,
     estado: z.enum(['activo', 'en_pausa', 'retirado', 'sin_contestar', 'graduado']),
     anioIngreso: z.number().int().min(1900).max(2100),
     periodoIngreso: z.string().trim().regex(/^[0-9]{4}\s*-\s*(I|II|III)$/),
@@ -45,6 +47,7 @@ const studentProfileBody = z.object({
     'ADMINISTRADOR_SISTEMA',
   ]);
   const studentRoleBody = z.object({
+    porcentajeBeneficio: benefitPercentageSchema,
     carreraId: z.string().uuid(), periodoInicioId: z.string().uuid(),
     anioIngreso: z.number().int().min(1900).max(2100).optional(),
     periodoIngreso: z.string().trim().regex(/^[0-9]{4}\s*-\s*(I|II|III)$/).optional(),
@@ -178,6 +181,7 @@ const studentProfileBody = z.object({
               periodoIngreso: { type: 'string' },
               beneficio: { type: 'string', enum: ['becado', 'credito', 'becado_credito', 'normal'] },
               tipoBeneficio: { type: 'string', enum: ['regular', 'media_beca', 'tercio_beca', 'especial', 'beca_completa'] },
+              porcentajeBeneficio: { type: ['number', 'null'], minimum: 0, maximum: 100, multipleOf: 0.01 },
               condicionMedica: { type: ['string', 'null'], maxLength: 1000 },
             },
           },
@@ -380,6 +384,7 @@ const studentProfileBody = z.object({
               estado: { type: 'string', enum: ['activo', 'en_pausa', 'retirado', 'sin_contestar', 'graduado'] },
               beneficio: { type: 'string', enum: ['becado', 'credito', 'becado_credito', 'normal'] },
               tipoBeneficio: { type: 'string', enum: ['regular', 'media_beca', 'tercio_beca', 'especial', 'beca_completa'] },
+              porcentajeBeneficio: { type: ['number', 'null'], minimum: 0, maximum: 100, multipleOf: 0.01 },
             },
           },
         },
@@ -446,6 +451,7 @@ const studentProfileBody = z.object({
               estado: { type: 'string', enum: ['activo', 'en_pausa', 'retirado', 'sin_contestar', 'graduado'] },
               beneficio: { type: 'string', enum: ['becado', 'credito', 'becado_credito', 'normal'] },
               tipoBeneficio: { type: 'string', enum: ['regular', 'media_beca', 'tercio_beca', 'especial', 'beca_completa'] },
+              porcentajeBeneficio: { type: ['number', 'null'], minimum: 0, maximum: 100, multipleOf: 0.01 },
             },
           },
         },

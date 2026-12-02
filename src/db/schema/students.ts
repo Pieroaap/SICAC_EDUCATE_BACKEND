@@ -3,6 +3,7 @@ import {
   check,
   index,
   integer,
+  numeric,
   pgEnum,
   pgTable,
   text,
@@ -44,9 +45,11 @@ export const perfilesAlumno = pgTable('perfiles_alumno', {
   periodoIngreso: varchar('periodo_ingreso', { length: 30 }).notNull(),
   beneficio: benefitModalityEnum('beneficio').notNull().default('normal'),
   tipoBeneficio: benefitClassificationEnum('tipo_beneficio').notNull().default('regular'),
+  porcentajeBeneficio: numeric('porcentaje_beneficio', { precision: 5, scale: 2, mode: 'number' }),
   condicionMedica: text('condicion_medica'),
   ...auditColumns,
 }, (table) => [
+  check('perfiles_alumno_porcentaje_beneficio_ck', sql`${table.porcentajeBeneficio} between 0 and 100`),
   index('perfiles_alumno_estado_idx').on(table.estado),
   index('perfiles_alumno_periodo_idx').on(table.periodoIngreso),
   check(
