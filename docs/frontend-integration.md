@@ -1,5 +1,18 @@
 # Contrato de integración con el frontend
 
+## Portal del alumno listo para el lanzamiento (2026-12-02)
+
+- `GET /alumno/me/cursos`: cada curso incluye `asistencia` con `registradas`, `presentes`, `tardanzas`, `faltas`, `justificadas`, `faltasEquivalentes`, `enRiesgo`, `alcanzaRetiro` y `porcentaje`. Usa los mismos umbrales que el libro de asistencia. El porcentaje cuenta tardanzas y justificadas como asistencia.
+- `GET /alumno/me/inicio`: `proximasEvaluaciones` solo incluye evaluaciones futuras y no cerradas de cursos activos del periodo activo, ordenadas por fecha, con `cursoNombre`.
+- `GET /alumno/me/cursos/:courseId`:
+  - `assessments[]` agrega `nota` y `letra`: la nota parcial registrada por el docente, o `null`.
+  - Nuevo `partialAverage` (`nota`, `letra`, `descripcion`, `pesoEvaluado`): promedio no oficial sobre el peso ya evaluado.
+  - Nuevo `attendanceSummary`, con la misma forma que `asistencia`.
+  - `documents` solo trae materiales `CURSO_PROGRAMADO` de ese curso, y queda vacío si la inscripción no está `activo` ni `completado`.
+- `GET /alumno/me/documentos`: los institucionales se limitan a los publicados en «Documentos del club» (`publicadoBiblioteca`). Los de curso se limitan a inscripciones `activo` o `completado`.
+- `POST /auth/login`: si la clave no coincide con el correo actual de la persona (por ejemplo, porque se le cambió el correo después de darle acceso), reintenta una vez con el correo guardado en su cuenta de Supabase.
+- «Dar acceso»: si el usuario generado ya existe, se le agrega un número (`maga12` → `maga122`).
+
 ## Porcentaje del beneficio existente (2026-10-06)
 
 `POST /personas` (`alumnoPerfil`), asignación/cambio de rol Alumno y `PATCH /alumnos/:personaId` admiten `porcentajeBeneficio`: número entre 0 y 100, con hasta dos decimales, nullable y opcional para compatibilidad. La ficha y `GET /alumnos` devuelven el campo. `beneficio` conserva sus modalidades; `tipoBeneficio` conserva su clasificación histórica y no se convierte automáticamente en porcentaje.

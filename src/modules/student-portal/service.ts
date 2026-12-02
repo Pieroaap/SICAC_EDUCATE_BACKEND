@@ -1,12 +1,15 @@
 import { and, desc, eq, inArray, or } from 'drizzle-orm';
 import {
-  asistencias, carreras, componentesEvaluacion, cursos, cursosProgramados, documentos,
+  asistencias, calificaciones, carreras, componentesEvaluacion, cursos, cursosProgramados, documentos,
   historialAcademico, horariosCursoProgramado, horariosTallerProgramado,
   inscripcionesTaller, matriculaCursosProgramados, matriculasCarrera, periodosAcademicos,
   planCursos, talleresProgramados,
 } from '../../db/schema/index.js';
 import type { Database } from '../../infrastructure/database/client.js';
 import { notFound } from '../../shared/errors.js';
+import {
+  buildPartialGrades, enrollmentGrantsContent, pickUpcomingAssessments, summarizeStudentAttendance,
+} from './summary.js';
 
 type StudentCourseRow = {
   matriculaCursoId: string;
@@ -51,6 +54,8 @@ export async function getStudentPortalData(db: Database, personaId: string) {
     .orderBy(desc(periodosAcademicos.fechaInicio), planCursos.ciclo, planCursos.orden);
 
   const courseIds = courseRows.map((row) => row.cursoProgramadoId);
+  // Materiales solo de los cursos que está llevando o ya terminó (no de retiros o anulaciones).
+  const contentCourseIds = courseRows.filter((row) => enrollmentGrantsContent(row.estado)).map((row) => row.cursoProgramadoId);
   const [schedules, assessments, history, attendance, workshops, documentRows] = await Promise.all([
     courseIds.length ? db.select().from(horariosCursoProgramado)
       .where(inArray(horariosCursoProgramado.cursoProgramadoId, courseIds)) : [],
@@ -88,8 +93,9 @@ export async function getStudentPortalData(db: Database, personaId: string) {
       cursoProgramadoId: documentos.cursoProgramadoId, createdAt: documentos.createdAt,
     }).from(documentos).where(and(
       eq(documentos.estado, 'activo'),
-      or(eq(documentos.ambito, 'INSTITUCION'), courseIds.length
-        ? inArray(documentos.cursoProgramadoId, courseIds) : eq(documentos.id, '00000000-0000-0000-0000-000000000000')),
+      // Institucionales: solo los publicados en «Documentos del club», que son los que el alumno puede descargar.
+      or(and(eq(documentos.ambito, 'INSTITUCION'), eq(documentos.publicadoBiblioteca, true)), contentCourseIds.length
+        ? inArray(documentos.cursoProgramadoId, contentCourseIds) : eq(documentos.id, '00000000-0000-0000-0000-000000000000')),
     )).orderBy(desc(documentos.createdAt)),
   ]);
 
@@ -101,12 +107,13 @@ export async function getStudentPortalData(db: Database, personaId: string) {
   return {
     inicio: {
       cursosActivos: currentCourses.length,
-      proximasEvaluaciones: assessments.filter((item) => item.fechaProgramada && item.estado !== 'cerrada').slice(0, 5),
+      proximasEvaluaciones: pickUpcomingAssessments(assessments, currentCourses, new Date()),
       cursos: currentCourses.slice(0, 5),
     },
     cursos: courseRows.map((course) => ({
       ...course,
       horarios: schedules.filter((item) => item.cursoProgramadoId === course.cursoProgramadoId),
+      asistencia: summarizeStudentAttendance(attendance.filter((item) => item.matriculaCursoId === course.matriculaCursoId)),
     })),
     notas: history,
     horario: schedules,
@@ -146,7 +153,7 @@ export async function getStudentCourseData(db: Database, personaId: string, cour
     ));
 
   const course = requireStudentCourse(courseRow);
-  const [schedules, assessments, attendance, documentRows, finalResults] = await Promise.all([
+  const [schedules, assessments, attendance, documentRows, finalResults, grades] = await Promise.all([
     db.select().from(horariosCursoProgramado)
       .where(eq(horariosCursoProgramado.cursoProgramadoId, courseId)),
     db.select({
@@ -180,12 +187,11 @@ export async function getStudentCourseData(db: Database, personaId: string, cour
       ambito: documentos.ambito,
       createdAt: documentos.createdAt,
     }).from(documentos)
+      // Los institucionales viven en «Documentos del club»; aquí solo los materiales de este curso.
       .where(and(
         eq(documentos.estado, 'activo'),
-        or(
-          eq(documentos.ambito, 'INSTITUCION'),
-          and(eq(documentos.ambito, 'CURSO_PROGRAMADO'), eq(documentos.cursoProgramadoId, courseId)),
-        ),
+        eq(documentos.ambito, 'CURSO_PROGRAMADO'),
+        eq(documentos.cursoProgramadoId, courseId),
       ))
       .orderBy(desc(documentos.createdAt)),
     db.select({
@@ -199,13 +205,19 @@ export async function getStudentCourseData(db: Database, personaId: string, cour
         eq(historialAcademico.personaId, personaId),
         eq(historialAcademico.cursoProgramadoId, courseId),
       )),
+    db.select({ componenteEvaluacionId: calificaciones.componenteEvaluacionId, nota: calificaciones.nota })
+      .from(calificaciones)
+      .where(eq(calificaciones.matriculaCursoProgramadoId, course.matriculaCursoId)),
   ]);
+  const partial = buildPartialGrades(assessments, grades);
 
   return {
     course: { ...course, horarios: schedules },
-    assessments,
+    assessments: partial.evaluaciones,
+    partialAverage: partial.promedioParcial,
     attendance,
-    documents: documentRows,
+    attendanceSummary: summarizeStudentAttendance(attendance),
+    documents: enrollmentGrantsContent(course.estado) ? documentRows : [],
     finalResult: finalResults[0] ?? null,
   };
 }
